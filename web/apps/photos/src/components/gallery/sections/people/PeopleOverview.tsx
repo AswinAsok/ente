@@ -16,11 +16,12 @@ import { UnstyledButton } from "ente-new/photos/components/UnstyledButton";
 import { thumbnailGridPadding } from "ente-new/photos/components/utils/thumbnail-grid-layout";
 import type { Person } from "ente-new/photos/services/ml/people";
 import { t } from "i18next";
-import { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import AutoSizer from "react-virtualized-auto-sizer";
 import { VariableSizeList, type ListChildComponentProps } from "react-window";
 import { PeopleEmptyState } from "../..";
 import { usePhotosNavigation } from "../../navigation/PhotosNavigationContext";
+import { PeopleSelectionBar } from "./PeopleSelectionBar";
 
 export const PeopleOverview = ({
     people,
@@ -53,8 +54,78 @@ export const PeopleOverview = ({
     }, [allPeople, people, peopleSortBy]);
     const primaryPeople = people.length ? sortedPeople : extraPeople;
     const showMoreFacesButton = people.length > 0 && extraPeople.length > 0;
-    const expandedPeople =
-        showMoreFacesButton && showingAllPeople ? extraPeople : [];
+    const expandedPeople = useMemo(
+        () => (showMoreFacesButton && showingAllPeople ? extraPeople : []),
+        [showMoreFacesButton, showingAllPeople, extraPeople],
+    );
+
+    // People that are currently on screen, in display order. Selection, range
+    // selection and "select all" are scoped to these.
+    const visiblePeople = useMemo(
+        () => [...primaryPeople, ...expandedPeople],
+        [primaryPeople, expandedPeople],
+    );
+
+    const [selectedIDs, setSelectedIDs] = useState<ReadonlySet<string>>(
+        () => new Set(),
+    );
+    const rangeAnchorID = useRef<string | undefined>(undefined);
+
+    // Derived rather than stored, so people that disappear (e.g. after being
+    // ignored, or when "more faces" is collapsed) drop out of the selection.
+    const selectedPeople = useMemo(
+        () => visiblePeople.filter(({ id }) => selectedIDs.has(id)),
+        [visiblePeople, selectedIDs],
+    );
+    const isSelecting = selectedPeople.length > 0;
+
+    const clearSelection = () => {
+        setSelectedIDs(new Set());
+        rangeAnchorID.current = undefined;
+    };
+
+    const togglePerson = (id: string) => {
+        rangeAnchorID.current = id;
+        setSelectedIDs((ids) => {
+            const next = new Set(ids);
+            if (!next.delete(id)) next.add(id);
+            return next;
+        });
+    };
+
+    const selectRangeTo = (id: string) => {
+        const anchorIndex = visiblePeople.findIndex(
+            (p) => p.id == rangeAnchorID.current,
+        );
+        const index = visiblePeople.findIndex((p) => p.id == id);
+        if (anchorIndex == -1 || index == -1) {
+            togglePerson(id);
+            return;
+        }
+        const [start, end] =
+            anchorIndex < index ? [anchorIndex, index] : [index, anchorIndex];
+        setSelectedIDs((ids) => {
+            const next = new Set(ids);
+            for (const p of visiblePeople.slice(start, end + 1)) next.add(p.id);
+            return next;
+        });
+    };
+
+    const handleClickPerson = (id: string, event: React.MouseEvent) => {
+        if (event.shiftKey && isSelecting) selectRangeTo(id);
+        else if (isSelecting || event.metaKey || event.ctrlKey)
+            togglePerson(id);
+        else onSelectPerson(id);
+    };
+
+    useEffect(() => {
+        if (!isSelecting) return;
+        const handleKeyDown = (event: KeyboardEvent) => {
+            if (event.key == "Escape") clearSelection();
+        };
+        window.addEventListener("keydown", handleKeyDown);
+        return () => window.removeEventListener("keydown", handleKeyDown);
+    }, [isSelecting]);
 
     return (
         <Stack
@@ -80,34 +151,50 @@ export const PeopleOverview = ({
                     gap: 2,
                 }}
             >
-                <Stack sx={{ gap: "2px" }}>
-                    <Typography
-                        component="h1"
-                        sx={{
-                            fontFamily: '"Outfit Variable", Outfit, sans-serif',
-                            fontSize: 24,
-                            fontWeight: 600,
-                            lineHeight: "32px",
-                        }}
-                    >
-                        {t("people")}
-                    </Typography>
-                    <Typography
-                        role={isFirstLoad ? "status" : undefined}
-                        sx={{
-                            color: "text.muted",
-                            fontSize: 14,
-                            fontWeight: 500,
-                            lineHeight: "18px",
-                        }}
-                    >
-                        {isFirstLoad
-                            ? t("initial_load_delay_warning")
-                            : t("people_count", {
-                                  count: primaryPeople.length,
-                              })}
-                    </Typography>
-                </Stack>
+                {isSelecting ? (
+                    <PeopleSelectionBar
+                        selectedPeople={selectedPeople}
+                        isAllSelected={
+                            selectedPeople.length == visiblePeople.length
+                        }
+                        onSelectAll={() =>
+                            setSelectedIDs(
+                                new Set(visiblePeople.map(({ id }) => id)),
+                            )
+                        }
+                        onClearSelection={clearSelection}
+                    />
+                ) : (
+                    <Stack sx={{ gap: "2px" }}>
+                        <Typography
+                            component="h1"
+                            sx={{
+                                fontFamily:
+                                    '"Outfit Variable", Outfit, sans-serif',
+                                fontSize: 24,
+                                fontWeight: 600,
+                                lineHeight: "32px",
+                            }}
+                        >
+                            {t("people")}
+                        </Typography>
+                        <Typography
+                            role={isFirstLoad ? "status" : undefined}
+                            sx={{
+                                color: "text.muted",
+                                fontSize: 14,
+                                fontWeight: 500,
+                                lineHeight: "18px",
+                            }}
+                        >
+                            {isFirstLoad
+                                ? t("initial_load_delay_warning")
+                                : t("people_count", {
+                                      count: primaryPeople.length,
+                                  })}
+                        </Typography>
+                    </Stack>
+                )}
             </Stack>
             {isFirstLoad ? (
                 <PeopleLoadingGrid />
@@ -178,7 +265,10 @@ export const PeopleOverview = ({
                                     itemData={{
                                         items,
                                         columns,
-                                        onSelectPerson,
+                                        selectedIDs,
+                                        isSelecting,
+                                        onClickPerson: handleClickPerson,
+                                        onTogglePerson: togglePerson,
                                         showingAllPeople,
                                         onToggleShowingAllPeople: () =>
                                             setShowingAllPeople(
@@ -241,7 +331,10 @@ const PeopleRow = ({
 }: ListChildComponentProps<{
     items: PeopleListItem[];
     columns: number;
-    onSelectPerson: (id: string) => void;
+    selectedIDs: ReadonlySet<string>;
+    isSelecting: boolean;
+    onClickPerson: (id: string, event: React.MouseEvent) => void;
+    onTogglePerson: (id: string) => void;
     showingAllPeople: boolean;
     onToggleShowingAllPeople: () => void;
 }>) => {
@@ -332,51 +425,147 @@ const PeopleRow = ({
                 columnGap: "var(--people-column-gap)",
                 justifyItems: "center",
                 alignItems: "start",
+                // Room for the selected ring, which sits outside the portrait.
+                paddingTop: 8,
+                boxSizing: "border-box",
             }}
         >
             {item.people.map((person) => (
-                <PersonButton
+                <PersonTile
                     key={person.id}
-                    onClick={() => data.onSelectPerson(person.id)}
-                >
-                    <ItemCard
-                        TileComponent={Portrait}
-                        coverFile={person.displayFaceFile}
-                        coverFaceID={person.displayFaceID}
-                    />
-                    <Typography
-                        component="span"
-                        sx={{
-                            fontSize: 14,
-                            fontWeight: 500,
-                            lineHeight: "20px",
-                            width: "100%",
-                            overflow: "hidden",
-                            textOverflow: "ellipsis",
-                            whiteSpace: "nowrap",
-                        }}
-                    >
-                        {person.name || t("unnamed_person")}
-                    </Typography>
-                    <Typography
-                        component="span"
-                        sx={{
-                            mt: "-6px",
-                            fontSize: 12,
-                            fontWeight: 500,
-                            lineHeight: "16px",
-                            color: "text.muted",
-                        }}
-                    >
-                        {t("people_photo_count", {
-                            count: person.fileIDs.length,
-                        })}
-                    </Typography>
-                </PersonButton>
+                    person={person}
+                    selected={data.selectedIDs.has(person.id)}
+                    isSelecting={data.isSelecting}
+                    onClick={(event) => data.onClickPerson(person.id, event)}
+                    onLongPress={() => data.onTogglePerson(person.id)}
+                />
             ))}
         </div>
     );
 };
+
+/** Same hold duration as the photo grid's long-press-to-select. */
+const longPressDuration = 500;
+
+interface PersonTileProps {
+    person: Person;
+    selected: boolean;
+    isSelecting: boolean;
+    onClick: (event: React.MouseEvent) => void;
+    /** Called when the tile is held down; toggles its selection. */
+    onLongPress: () => void;
+}
+
+const PersonTile: React.FC<PersonTileProps> = ({
+    person,
+    selected,
+    isSelecting,
+    onClick,
+    onLongPress,
+}) => {
+    const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+    const start = useRef<{ x: number; y: number } | undefined>(undefined);
+    // Set when a long press fired, so the click that follows the release
+    // doesn't also toggle (or open) the person.
+    const didLongPress = useRef(false);
+
+    const cancel = () => {
+        clearTimeout(timer.current);
+        timer.current = undefined;
+        start.current = undefined;
+    };
+
+    useEffect(() => cancel, []);
+
+    const handlePointerDown = (event: React.PointerEvent) => {
+        if (event.button != 0) return;
+        didLongPress.current = false;
+        start.current = { x: event.clientX, y: event.clientY };
+        timer.current = setTimeout(() => {
+            didLongPress.current = true;
+            timer.current = undefined;
+            onLongPress();
+        }, longPressDuration);
+    };
+
+    const handlePointerMove = (event: React.PointerEvent) => {
+        // Moving more than a few pixels (e.g. scrolling on touch) cancels.
+        const s = start.current;
+        if (s && Math.hypot(event.clientX - s.x, event.clientY - s.y) > 10)
+            cancel();
+    };
+
+    const handleClick = (event: React.MouseEvent) => {
+        if (didLongPress.current) {
+            didLongPress.current = false;
+            return;
+        }
+        onClick(event);
+    };
+
+    return (
+        <PersonButton
+            onPointerDown={handlePointerDown}
+            onPointerMove={handlePointerMove}
+            onPointerUp={cancel}
+            onPointerLeave={cancel}
+            onPointerCancel={cancel}
+            // Stop the touch long-press context menu from opening on top.
+            onContextMenu={(event) => {
+                if (didLongPress.current || timer.current)
+                    event.preventDefault();
+            }}
+            onClick={handleClick}
+            aria-pressed={isSelecting ? selected : undefined}
+        >
+            <PortraitFrame className={selected ? "selected" : undefined}>
+                <ItemCard
+                    TileComponent={Portrait}
+                    coverFile={person.displayFaceFile}
+                    coverFaceID={person.displayFaceID}
+                />
+            </PortraitFrame>
+            <Typography
+                component="span"
+                sx={{
+                    fontSize: 14,
+                    fontWeight: 500,
+                    lineHeight: "20px",
+                    width: "100%",
+                    overflow: "hidden",
+                    textOverflow: "ellipsis",
+                    whiteSpace: "nowrap",
+                }}
+            >
+                {person.name || t("unnamed_person")}
+            </Typography>
+            <Typography
+                component="span"
+                sx={{
+                    mt: "-6px",
+                    fontSize: 12,
+                    fontWeight: 500,
+                    lineHeight: "16px",
+                    color: "text.muted",
+                }}
+            >
+                {t("people_photo_count", { count: person.fileIDs.length })}
+            </Typography>
+        </PersonButton>
+    );
+};
+
+const PortraitFrame = styled("div")(
+    ({ theme }) => `
+    border-radius: 50%;
+    outline: 3px solid transparent;
+    outline-offset: 3px;
+    transition: outline-color 0.15s;
+    &.selected {
+        outline-color: ${theme.vars.palette.accent.main};
+    }
+`,
+);
 
 const PersonButton = styled(UnstyledButton)({
     width: "var(--people-tile-size)",

@@ -459,10 +459,71 @@ export const renameCGroup = async (cgroup: CGroup, name: string) => {
     return mlSync("rename-cgroup");
 };
 
-export const deleteCGroup = async ({ id }: CGroup) => {
-    await deleteUserEntity(id);
-    return mlSync("delete-cgroup");
+export const deleteCGroup = (cgroup: CGroup) => resetCGroups([cgroup]);
+
+/**
+ * Delete the given cgroups, reverting their faces back to clusters.
+ *
+ * Runs a single ML sync at the end, even if one of the deletions fails, so
+ * that the people state reflects whatever did succeed.
+ */
+export const resetCGroups = async (cgroups: CGroup[]) => {
+    try {
+        for (const { id } of cgroups) await deleteUserEntity(id);
+    } finally {
+        await mlSync("reset-cgroups");
+    }
 };
+
+/**
+ * Ignore the given people.
+ *
+ * Clusters are saved as new hidden cgroups. Named cgroups that are not already
+ * hidden are marked hidden. Runs a single ML sync at the end, even if one of
+ * the updates fails, so that the people state reflects whatever did succeed.
+ */
+export const ignorePeople = async (
+    people: (
+        | { type: "cluster"; cluster: FaceCluster }
+        | { type: "cgroup"; cgroup: CGroup; isHidden: boolean }
+    )[],
+) => {
+    const clusters: FaceCluster[] = [];
+    const cgroups: CGroup[] = [];
+    for (const person of people) {
+        if (person.type == "cluster") clusters.push(person.cluster);
+        else if (!person.isHidden) cgroups.push(person.cgroup);
+    }
+    if (!clusters.length && !cgroups.length) return;
+
+    try {
+        const masterKey = await ensureMasterKeyFromSession();
+        for (const cluster of clusters)
+            await addUserEntity(
+                "cgroup",
+                ignoredCGroupData(cluster),
+                masterKey,
+            );
+        await updateOrCreateUserEntities(
+            "cgroup",
+            cgroups.map((cgroup) => ({
+                ...cgroup,
+                data: { ...cgroup.data, isHidden: true },
+            })),
+            masterKey,
+        );
+    } finally {
+        await mlSync("ignore-people");
+    }
+};
+
+const ignoredCGroupData = (cluster: FaceCluster) => ({
+    name: "",
+    assigned: [cluster],
+    isHidden: true,
+    isPinned: false,
+    hideFromMemories: false,
+});
 
 const setCGroupPinned = async (cgroup: CGroup, isPinned: boolean) => {
     await updateOrCreateUserEntities(
@@ -563,17 +624,5 @@ export const applyPersonSuggestionUpdates = async (
     return mlSync("apply-person-suggestion-updates");
 };
 
-export const ignoreCluster = async (cluster: FaceCluster) => {
-    await addUserEntity(
-        "cgroup",
-        {
-            name: "",
-            assigned: [cluster],
-            isHidden: true,
-            isPinned: false,
-            hideFromMemories: false,
-        },
-        await ensureMasterKeyFromSession(),
-    );
-    return mlSync("ignore-cluster");
-};
+export const ignoreCluster = (cluster: FaceCluster) =>
+    ignorePeople([{ type: "cluster", cluster }]);
