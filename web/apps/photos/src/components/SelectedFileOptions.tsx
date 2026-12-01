@@ -510,7 +510,7 @@ interface SelectAllToggleButtonProps {
     onClick: () => void;
 }
 
-const SelectAllToggleButton: React.FC<SelectAllToggleButtonProps> = ({
+export const SelectAllToggleButton: React.FC<SelectAllToggleButtonProps> = ({
     isAllSelected,
     onClick,
 }) => (
