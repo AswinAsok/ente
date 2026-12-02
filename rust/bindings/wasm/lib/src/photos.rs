@@ -1,4 +1,4 @@
-use ente_photos::dedup;
+use ente_photos::{dedup, people_visibility};
 use serde::{Deserialize, Serialize};
 use serde_wasm_bindgen as swb;
 use tsify::Tsify;
@@ -25,6 +25,66 @@ pub enum Error {
 impl From<Error> for JsValue {
     fn from(error: Error) -> Self {
         crate::js_error(&error, None)
+    }
+}
+
+#[derive(Deserialize, Serialize, Tsify)]
+struct FaceCluster {
+    id: String,
+    faces: Vec<String>,
+}
+
+#[derive(Deserialize, Tsify)]
+pub struct IgnorePeopleInput {
+    clusters: Vec<FaceCluster>,
+}
+
+#[derive(Serialize, Tsify)]
+#[serde(rename_all = "camelCase")]
+struct HiddenGroup {
+    name: String,
+    assigned: Vec<FaceCluster>,
+    is_hidden: bool,
+    is_pinned: bool,
+    hide_from_memories: bool,
+}
+
+#[derive(Serialize, Tsify)]
+#[serde(rename_all = "camelCase")]
+pub struct IgnorePeopleOutput {
+    existing_is_hidden: bool,
+    new_groups: Vec<HiddenGroup>,
+}
+
+#[wasm_bindgen(js_name = photosPlanIgnorePeople)]
+pub fn plan_ignore_people(
+    input: <IgnorePeopleInput as Tsify>::JsType,
+) -> Result<<IgnorePeopleOutput as Tsify>::JsType, Error> {
+    let input = IgnorePeopleInput::from_js(input)?;
+    let plan = people_visibility::plan_ignore_people(input.clusters);
+    IgnorePeopleOutput {
+        existing_is_hidden: plan.existing_is_hidden,
+        new_groups: plan
+            .new_groups
+            .into_iter()
+            .map(|group| HiddenGroup {
+                name: group.name,
+                assigned: group.assigned.into(),
+                is_hidden: group.is_hidden,
+                is_pinned: group.is_pinned,
+                hide_from_memories: group.hide_from_memories,
+            })
+            .collect(),
+    }
+    .into_js()
+    .map_err(Into::into)
+}
+
+#[wasm_bindgen(js_name = photosPlanShowPerson)]
+pub fn plan_show_person(name: Option<String>) -> Option<bool> {
+    match people_visibility::plan_show_person(name.as_deref()) {
+        people_visibility::ShowPersonPlan::SetHidden(hidden) => Some(hidden),
+        people_visibility::ShowPersonPlan::DeleteGroup => None,
     }
 }
 

@@ -2,6 +2,7 @@ import type {
     EncryptedBox,
     ExecuteDuplicateRemovalInput,
     FindDuplicatesInput,
+    IgnorePeopleInput,
     LocationIndex,
     OpenSessionInput,
     Session,
@@ -16,6 +17,12 @@ export type {
 } from "./pkg/ente_photos_wasm";
 
 const wasm = () => import("./pkg/ente_photos_wasm");
+
+export const planIgnorePeople = async (input: IgnorePeopleInput) =>
+    (await wasm()).photosPlanIgnorePeople(input);
+
+export const planShowPerson = async (name: string | undefined) =>
+    (await wasm()).photosPlanShowPerson(name);
 
 export const findDuplicates = async (input: FindDuplicatesInput) =>
     (await wasm()).photosFindDuplicates(input);

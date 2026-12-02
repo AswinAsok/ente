@@ -10,6 +10,7 @@ import { createUtilityProcess } from "ente-gallery/utils/native-worker";
 import type { EnteFile } from "ente-media/file";
 import { FileType } from "ente-media/file-type";
 import { ensureMasterKeyFromSession } from "ente-new/photos/services/account-keys";
+import { planIgnorePeople, planShowPerson } from "ente-photos-wasm";
 import { throttled } from "ente-utils/promise";
 import pDebounce from "p-debounce";
 import { getRemoteFlag, updateRemoteFlag } from "../remote-store";
@@ -490,39 +491,48 @@ const setCGroupHidden = async (cgroup: CGroup, isHidden: boolean) => {
 };
 
 export const ignoreCGroup = async (cgroup: CGroup) =>
-    setCGroupHidden(cgroup, true);
+    applyIgnorePeople([cgroup], [], "set-cgroup-hidden");
 
 export const ignorePeople = async (people: Person[]) => {
+    const cgroups: CGroup[] = [];
+    const clusters: FaceCluster[] = [];
+    for (const person of people) {
+        if (person.type == "cgroup") cgroups.push(person.cgroup);
+        else clusters.push(person.cluster);
+    }
+    return applyIgnorePeople(cgroups, clusters, "ignore-people");
+};
+
+const applyIgnorePeople = async (
+    cgroups: CGroup[],
+    clusters: FaceCluster[],
+    reason: ClusterFacesReason,
+) => {
+    const { existingIsHidden, newGroups } = await planIgnorePeople({
+        clusters,
+    });
     const masterKey = await ensureMasterKeyFromSession();
-    const cgroups = people.flatMap((p) =>
-        p.type == "cgroup"
-            ? [{ ...p.cgroup, data: { ...p.cgroup.data, isHidden: true } }]
-            : [],
-    );
-    await updateOrCreateUserEntities("cgroup", cgroups, masterKey);
-    for (const p of people) {
-        if (p.type != "cluster") continue;
-        await addUserEntity(
+    if (cgroups.length) {
+        await updateOrCreateUserEntities(
             "cgroup",
-            {
-                name: "",
-                assigned: [p.cluster],
-                isHidden: true,
-                isPinned: false,
-                hideFromMemories: false,
-            },
+            cgroups.map((cgroup) => ({
+                ...cgroup,
+                data: { ...cgroup.data, isHidden: existingIsHidden },
+            })),
             masterKey,
         );
     }
-    return mlSync("ignore-people");
+    for (const data of newGroups) {
+        await addUserEntity("cgroup", data, masterKey);
+    }
+    return mlSync(reason);
 };
 
 export const unignoreCGroup = async (cgroup: CGroup) => {
-    const name = cgroup.data.name?.trim();
-    if (name && name != "(hidden)" && name != "(ignored)") {
-        return setCGroupHidden(cgroup, false);
-    }
-    return deleteCGroup(cgroup);
+    const isHidden = await planShowPerson(cgroup.data.name);
+    return isHidden === undefined
+        ? deleteCGroup(cgroup)
+        : setCGroupHidden(cgroup, isHidden);
 };
 
 export interface ManualPersonAssignmentResult {
@@ -609,17 +619,5 @@ export const applyPersonSuggestionUpdates = async (
     return mlSync("apply-person-suggestion-updates");
 };
 
-export const ignoreCluster = async (cluster: FaceCluster) => {
-    await addUserEntity(
-        "cgroup",
-        {
-            name: "",
-            assigned: [cluster],
-            isHidden: true,
-            isPinned: false,
-            hideFromMemories: false,
-        },
-        await ensureMasterKeyFromSession(),
-    );
-    return mlSync("ignore-cluster");
-};
+export const ignoreCluster = async (cluster: FaceCluster) =>
+    applyIgnorePeople([], [cluster], "ignore-cluster");

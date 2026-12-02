@@ -22,6 +22,7 @@ pub mod ml_store;
 pub mod motion_photo;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod people;
+pub mod people_visibility;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod rewind;
 pub mod source;
