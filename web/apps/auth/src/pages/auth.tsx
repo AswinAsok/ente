@@ -1,3 +1,4 @@
+import { IssuerIcon } from "@/components/IssuerIcon";
 import { masterKeyFromSession } from "@/services/account-keys";
 import { generateOTPs, type Code } from "@/services/code";
 import { getAuthCodesAndTimeOffset } from "@/services/remote";
@@ -307,7 +308,13 @@ const OTPDisplay: React.FC<OTPDisplayProps> = ({
                 }}
             >
                 <Stack style={{ gap: "4px", alignItems: "flex-start" }}>
-                    <Typography variant="small">{code.issuer}</Typography>
+                    <Stack
+                        direction="row"
+                        sx={{ gap: "8px", alignItems: "center" }}
+                    >
+                        <IssuerIcon code={code} size={20} />
+                        <Typography variant="small">{code.issuer}</Typography>
+                    </Stack>
                     <Typography
                         variant="mini"
                         sx={{ color: "text.faint", flex: 1, minHeight: "16px" }}
