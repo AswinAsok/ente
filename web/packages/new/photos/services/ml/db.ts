@@ -219,3 +219,17 @@ export const saveFaceClusters = async (clusters: FaceCluster[]) => {
     await Promise.all(clusters.map((cluster) => tx.store.put(cluster)));
     return tx.done;
 };
+
+export const updateFaceClusters = async (
+    clusters: FaceCluster[],
+    deletedClusterIDs: string[],
+) => {
+    if (!clusters.length && !deletedClusterIDs.length) return;
+    const db = await mlDB();
+    const tx = db.transaction("face-cluster", "readwrite");
+    await Promise.all([
+        ...clusters.map((cluster) => tx.store.put(cluster)),
+        ...deletedClusterIDs.map((id) => tx.store.delete(id)),
+    ]);
+    return tx.done;
+};
