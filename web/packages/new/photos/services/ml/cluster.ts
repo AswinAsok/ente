@@ -9,7 +9,7 @@ import {
     savedCGroups,
     updateOrCreateUserEntities,
 } from "../user-entity";
-import { savedFaceClusters, saveFaceClusters } from "./db";
+import { savedFaceClusters, updateFaceClusters } from "./db";
 import {
     faceDirection,
     fileIDFromFaceID,
@@ -327,8 +327,14 @@ export const reconcileClusters = async (
             isRemoteClusterID.add(cluster.id);
     }
 
-    await saveFaceClusters(
-        clusters.filter(({ id }) => !isRemoteClusterID.has(id)),
+    await updateFaceClusters(
+        clusters.filter(
+            ({ id }) =>
+                modifiedClusterIDs.has(id) && !isRemoteClusterID.has(id),
+        ),
+        (await savedFaceClusters())
+            .map(({ id }) => id)
+            .filter((id) => isRemoteClusterID.has(id)),
     );
 
     if (changedCGroups.length) await pullUserEntities("cgroup", masterKey);
