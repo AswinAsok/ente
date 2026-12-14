@@ -410,7 +410,8 @@ class _YearInAFlashPageState extends State<YearInAFlashPage>
             ),
           ),
           SpecialMemoryHeader(
-            memory: memory,
+            memoryID: memory.id,
+            title: memory.title,
             subtitle: taken == null
                 ? null
                 : DateFormat.MMMMd(locale).format(taken),

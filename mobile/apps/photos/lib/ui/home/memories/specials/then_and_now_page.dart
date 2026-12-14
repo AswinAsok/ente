@@ -310,7 +310,8 @@ class _ThenAndNowPageState extends State<ThenAndNowPage>
           else
             const SizedBox.shrink(),
           SpecialMemoryHeader(
-            memory: memory,
+            memoryID: memory.id,
+            title: memory.title,
             progress: MemoryProgressIndicator(
               totalSteps: 1,
               currentIndex: 0,

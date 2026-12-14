@@ -7,18 +7,13 @@ import "package:ente_components/theme/text_styles.dart" as component;
 import "package:ente_strings/ente_strings.dart";
 import "package:flutter/material.dart";
 import "package:flutter/services.dart";
-import "package:photos/core/configuration.dart";
 import "package:photos/core/constants.dart";
 import "package:photos/models/file/file.dart";
 import "package:photos/models/file/file_type.dart";
-import "package:photos/models/memories/special_memory.dart";
 import "package:photos/module/download/file.dart";
 import "package:photos/module/download/thumbnail.dart";
-import "package:photos/services/memory_share_service.dart";
 import "package:photos/ui/home/memories/memory_music_session.dart";
 import "package:photos/ui/home/memories/memory_viewer_constants.dart";
-import "package:photos/utils/dialog_util.dart";
-import "package:photos/utils/share_util.dart";
 
 const kSpecialMemoryPhotoTop = 144.0;
 const kSpecialMemoryPhotoAspectRatio = 4 / 5;
@@ -246,56 +241,25 @@ String specialMemoryTitleHeroTag(String memoryID) {
   return "special-memory-title-$memoryID";
 }
 
-class SpecialMemoryHeader extends StatefulWidget {
-  final SpecialMemory memory;
+class SpecialMemoryHeader extends StatelessWidget {
+  final String memoryID;
+  final String title;
   final String? subtitle;
   final Widget progress;
 
   const SpecialMemoryHeader({
-    required this.memory,
+    required this.memoryID,
+    required this.title,
     required this.progress,
     this.subtitle,
     super.key,
   });
 
   @override
-  State<SpecialMemoryHeader> createState() => _SpecialMemoryHeaderState();
-}
-
-class _SpecialMemoryHeaderState extends State<SpecialMemoryHeader> {
-  bool _sharing = false;
-
-  Future<void> _share() async {
-    if (_sharing) return;
-    final memory = widget.memory;
-    setState(() => _sharing = true);
-    try {
-      final (link, _) = await MemoryShareService.instance.getOrCreateMemoryLink(
-        memories: memory.memories,
-        title: memory.title,
-        format: memory.format,
-      );
-      if (!mounted) return;
-      await shareText(
-        formatMemoryShareText(memory.title, link),
-        context: context,
-      );
-    } catch (error) {
-      if (mounted) await showGenericErrorDialog(context: context, error: error);
-    } finally {
-      if (mounted) setState(() => _sharing = false);
-    }
-  }
-
-  @override
   Widget build(BuildContext context) {
     final safePadding = MediaQuery.paddingOf(context);
-    final memory = widget.memory;
-    final subtitle = widget.subtitle;
+    final subtitle = this.subtitle;
     final memoryAudio = MemoryAudioScope.maybeOf(context);
-    final canShare =
-        Configuration.instance.hasConfiguredAccount() &&
-        memory.memories.every((item) => item.file.isUploaded);
     return Stack(
       children: [
         IgnorePointer(
@@ -330,7 +294,7 @@ class _SpecialMemoryHeaderState extends State<SpecialMemoryHeader> {
                   safePadding.right + 16,
                   0,
                 ),
-                child: widget.progress,
+                child: progress,
               ),
               const SizedBox(height: 12),
               Padding(
@@ -357,9 +321,9 @@ class _SpecialMemoryHeaderState extends State<SpecialMemoryHeader> {
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Hero(
-                              tag: specialMemoryTitleHeroTag(memory.id),
+                              tag: specialMemoryTitleHeroTag(memoryID),
                               child: Text(
-                                memory.title,
+                                title,
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
                                 style: component.TextStyles.display3.copyWith(
@@ -379,13 +343,6 @@ class _SpecialMemoryHeaderState extends State<SpecialMemoryHeader> {
                           ],
                         ),
                       ),
-                      if (canShare)
-                        _HeaderButton(
-                          tooltip: context.strings.shareMemory,
-                          icon: HugeIcons.strokeRoundedShare08,
-                          iconSize: 20,
-                          onPressed: () => unawaited(_share()),
-                        ),
                       if (memoryAudio != null)
                         _HeaderButton(
                           tooltip: memoryAudio.isMusicMuted
