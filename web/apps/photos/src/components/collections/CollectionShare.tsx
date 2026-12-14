@@ -25,6 +25,7 @@ import RemoveCircleOutlinedIcon from "@mui/icons-material/RemoveCircleOutlined";
 import WorkspacesIcon from "@mui/icons-material/Workspaces";
 import {
     Box,
+    Button,
     IconButton,
     InputBase,
     Stack,
@@ -103,6 +104,7 @@ import React, {
     useCallback,
     useContext,
     useEffect,
+    useEffectEvent,
     useMemo,
     useRef,
     useState,
@@ -305,18 +307,31 @@ export const CollectionShare: React.FC<CollectionShareProps> = ({
     const { onGenericError } = useBaseContext();
     const { showLoadingBar, hideLoadingBar } = usePhotosAppContext();
 
-    const [collection, setCollection] = useState(collectionProp);
-    const hasFetchedPublicURLs = useRef(false);
-
-    // Do not replace fetched public URLs with an older prop snapshot.
-    useEffect(() => {
+    const [refresh, setRefresh] = useState<{
+        id: number;
+        result: "error" | { latest: Collection; previousUpdationTime: number };
+    }>();
+    const [refreshAttempt, setRefreshAttempt] = useState(0);
+    const collectionID = collectionProp?.id;
+    const collectionType = collectionProp?.type;
+    const result = refresh?.id === collectionID ? refresh?.result : undefined;
+    const collection = useMemo(() => {
+        if (!result || result === "error") return collectionProp;
+        const { latest, previousUpdationTime } = result;
+        // Email changes do not advance the collection's update time.
         if (
-            !hasFetchedPublicURLs.current ||
-            collectionProp?.publicURLs?.length > 0
+            collectionProp.updationTime >
+            Math.max(latest.updationTime, previousUpdationTime)
         ) {
-            setCollection(collectionProp);
+            return collectionProp;
         }
-    }, [collectionProp]);
+        return {
+            ...collectionProp,
+            owner: latest.owner,
+            sharees: latest.sharees,
+            publicURLs: latest.publicURLs,
+        };
+    }, [collectionProp, result]);
 
     // TODO: Duplicated from CollectionHeader.tsx
     const wrap = useCallback(
@@ -350,59 +365,57 @@ export const CollectionShare: React.FC<CollectionShareProps> = ({
         collection?.type != "uncategorized" &&
         (isOwner || (isSharedIncoming && hasPublicLink));
 
-    const hasFetchedForSession = useRef(false);
-
-    useEffect(() => {
-        if (!open) {
-            hasFetchedForSession.current = false;
-            hasFetchedPublicURLs.current = false;
+    const currentUpdationTime = useEffectEvent(
+        () => collectionProp.updationTime,
+    );
+    const syncDiscoveredPublicLink = useEffectEvent((latest: Collection) => {
+        if (
+            isSharedIncoming &&
+            user.id !== latest.owner.id &&
+            !collectionProp.publicURLs.length &&
+            latest.publicURLs.length
+        ) {
+            void onRemotePull({ silent: true }).catch((e: unknown) =>
+                log.error("[CollectionShare] Failed to sync public link", e),
+            );
         }
-    }, [open]);
-
-    // Fetch once per open; the remote pull can retrigger this effect.
+    });
     useEffect(() => {
-        const refreshCollection = async () => {
-            const shouldFetch =
-                open &&
-                collection &&
-                collection.type != "uncategorized" &&
-                !isOwner &&
-                isSharedIncoming &&
-                !hasPublicLink &&
-                !hasFetchedForSession.current;
-
-            if (shouldFetch) {
-                hasFetchedForSession.current = true;
-                try {
-                    const latestCollection = await getCollectionByID(
-                        collection.id,
-                    );
-                    if (latestCollection.publicURLs.length > 0) {
-                        hasFetchedPublicURLs.current = true;
-                        setCollection(latestCollection);
-                        await onRemotePull({ silent: true });
-                    }
-                } catch (e) {
-                    log.error(
-                        "[CollectionShare] Failed to refresh collection for non-owner",
-                        e,
-                    );
-                }
-            }
+        setRefresh(undefined);
+        if (
+            !open ||
+            collectionID == undefined ||
+            collectionType == "uncategorized"
+        ) {
+            return;
+        }
+        let cancelled = false;
+        const previousUpdationTime = currentUpdationTime();
+        void getCollectionByID(collectionID)
+            .then((latest) => {
+                if (cancelled) return;
+                setRefresh({
+                    id: collectionID,
+                    result: { latest, previousUpdationTime },
+                });
+                syncDiscoveredPublicLink(latest);
+            })
+            .catch((e: unknown) => {
+                if (cancelled) return;
+                log.error("[CollectionShare] Failed to refresh collection", e);
+                setRefresh({ id: collectionID, result: "error" });
+            });
+        return () => {
+            cancelled = true;
         };
-        void refreshCollection();
-    }, [
-        open,
-        isOwner,
-        isSharedIncoming,
-        hasPublicLink,
-        collection,
-        onRemotePull,
-    ]);
+    }, [open, collectionID, collectionType, refreshAttempt]);
 
     if (!collection || !collectionSummary) {
         return <></>;
     }
+
+    const sharingReady =
+        collectionType === "uncategorized" || (!!result && result !== "error");
 
     return (
         <SidebarDrawer
@@ -430,7 +443,29 @@ export const CollectionShare: React.FC<CollectionShareProps> = ({
                         gap: "24px",
                     }}
                 >
-                    {showEmailSection ? (
+                    {!sharingReady && (
+                        <Stack role="status" spacing={1}>
+                            <Typography color="text.muted">
+                                {t(
+                                    result === "error"
+                                        ? "generic_error"
+                                        : "loading",
+                                )}
+                            </Typography>
+                            {result === "error" && (
+                                <Button
+                                    fullWidth
+                                    color="secondary"
+                                    onClick={() =>
+                                        setRefreshAttempt((n) => n + 1)
+                                    }
+                                >
+                                    {t("retry")}
+                                </Button>
+                            )}
+                        </Stack>
+                    )}
+                    {sharingReady && showEmailSection ? (
                         <EmailShare
                             onRootClose={onClose}
                             {...{
@@ -451,14 +486,9 @@ export const CollectionShare: React.FC<CollectionShareProps> = ({
                             openManageLink={intent == "manage-link"}
                         />
                     ) : null}
-                    {isSharedIncoming ? (
+                    {sharingReady && isSharedIncoming ? (
                         <SharingDetails
-                            {...{
-                                user,
-                                collection,
-                                collectionSummary,
-                                emailByUserID,
-                            }}
+                            {...{ user, collection, emailByUserID }}
                         />
                     ) : null}
                 </Stack>
@@ -537,13 +567,12 @@ const ResolvedEmailText: React.FC<{
 
 type SharingDetailsProps = Pick<
     CollectionShareProps,
-    "user" | "collection" | "emailByUserID" | "collectionSummary"
+    "user" | "collection" | "emailByUserID"
 >;
 
 const SharingDetails: React.FC<SharingDetailsProps> = ({
     user,
     collection,
-    collectionSummary,
     emailByUserID,
 }) => {
     const isOwner = user.id == collection.owner?.id;
@@ -624,7 +653,7 @@ const SharingDetails: React.FC<SharingDetailsProps> = ({
                     </RowButtonGroup>
                 </Stack>
             )}
-            {collectionSummary.attributes.has("sharedIncomingCollaborator") &&
+            {currentSharee?.role === "COLLABORATOR" &&
                 collaborators.length > 0 && (
                     <Stack>
                         <RowButtonGroupTitle icon={<ModeEditIcon />}>
