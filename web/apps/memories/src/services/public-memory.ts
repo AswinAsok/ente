@@ -83,6 +83,7 @@ export interface PublicMemoryShareFrame {
 export interface PublicMemoryShareMetadata {
     name: string;
     kind?: "share" | "lane";
+    format?: "thenAndNow" | "yearInAFlash";
     captionType?: "age" | "yearsAgo";
     personID?: string;
     personName?: string;
@@ -110,6 +111,7 @@ const PublicMemoryShareFrameSchema = z.object({
 const PublicMemoryShareMetadataBaseSchema = z.looseObject({
     name: z.string().optional(),
     kind: z.enum(["share", "lane"]).optional(),
+    format: z.enum(["thenAndNow", "yearInAFlash"]).optional().catch(undefined),
     captionType: z.enum(["age", "yearsAgo"]).optional(),
     personID: z.string().optional(),
     personName: z.string().optional(),
@@ -184,6 +186,7 @@ export const decryptMemoryShareMetadata = async (
     return {
         name: metadata.name ?? "",
         kind: metadata.kind,
+        format: metadata.format,
         captionType: metadata.captionType,
         personID: metadata.personID,
         personName: metadata.personName,

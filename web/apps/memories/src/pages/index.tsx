@@ -32,6 +32,11 @@ const MemoryViewer = dynamic<MemoryViewerProps>(
     { loading: ViewerChunkLoadingFallback },
 );
 
+const SpecialMemoryViewer = dynamic(
+    () => import("../components/SpecialMemoryViewer"),
+    { loading: ViewerChunkLoadingFallback },
+);
+
 // This single page serves every path: share links like /TOKEN#key reach it
 // via the _redirects file (Cloudflare Pages), Next.js rewrites (dev), and
 // nginx try_files (Docker), so do not add per-route pages.
@@ -84,7 +89,14 @@ export default function PublicMemoryPage() {
 
     return (
         <PublicMemoryPageShell>
-            {viewerVariant === "lane" ? (
+            {viewerVariant === "thenAndNow" ||
+            viewerVariant === "yearInAFlash" ? (
+                <SpecialMemoryViewer
+                    format={viewerVariant}
+                    files={files}
+                    memoryName={memoryName}
+                />
+            ) : viewerVariant === "lane" ? (
                 <LaneMemoryViewer {...laneViewerProps} />
             ) : (
                 <MemoryViewer {...sharedViewerProps} />

@@ -69,6 +69,7 @@ class MemoryShareService {
     required List<EnteFile> files,
     required String title,
     String? memoryHash,
+    String? format,
   }) async {
     List<EnteFile> uploadedFiles = const [];
     try {
@@ -77,12 +78,13 @@ class MemoryShareService {
       if (uploadedFiles.isEmpty) {
         throw Exception("No uploaded files to share");
       }
-      final resolvedMemoryHash = memoryHash ?? _getMemoryHash(uploadedFiles);
+      final resolvedMemoryHash =
+          memoryHash ?? _getMemoryHash(uploadedFiles, format: format);
 
       final secretPayload = await _prepareShareSecret();
       final shareKey = secretPayload.shareKey;
 
-      final metadata = jsonEncode({'name': title});
+      final metadata = jsonEncode({'name': title, 'format': ?format});
       final metadataBytes = utf8.encode(metadata);
       _validateMetadataSize(metadataBytes.length);
       final encryptedMetadata = CryptoUtil.encryptSync(
@@ -604,11 +606,12 @@ class MemoryShareService {
   Future<(String, int)> getOrCreateMemoryLink({
     required List<Memory> memories,
     required String title,
+    String? format,
   }) async {
     try {
       final files = uniqueUploadedFiles(Memory.filesFromMemories(memories));
       final filesForShare = files.take(_maxMemoryShareFiles).toList();
-      final memoryHash = _getMemoryHash(filesForShare);
+      final memoryHash = _getMemoryHash(filesForShare, format: format);
       final existingShare = await _findMemoryShareByHash(memoryHash);
       if (existingShare != null &&
           Uri.parse(existingShare.url).fragment.isNotEmpty) {
@@ -618,6 +621,7 @@ class MemoryShareService {
         files: filesForShare,
         title: title,
         memoryHash: memoryHash,
+        format: format,
       );
     } catch (e, s) {
       _logger.severe("Failed to create memory share link data", e, s);
@@ -778,7 +782,7 @@ class MemoryShareService {
     _memoryShareByHashCache.removeWhere((_, share) => share.id == shareID);
   }
 
-  String _getMemoryHash(List<EnteFile> files) {
+  String _getMemoryHash(List<EnteFile> files, {String? format}) {
     final uploadedFileIDs = files
         .map((file) => file.uploadedFileID)
         .whereType<int>()
@@ -786,7 +790,8 @@ class MemoryShareService {
     if (uploadedFileIDs.isEmpty) {
       throw Exception("No uploaded files to share");
     }
-    final hashInput = "${uploadedFileIDs.length}:${uploadedFileIDs.join(',')}";
+    final ids = "${uploadedFileIDs.length}:${uploadedFileIDs.join(',')}";
+    final hashInput = format == null ? ids : "$format:$ids";
     return sha256.convert(utf8.encode(hashInput)).toString();
   }
 

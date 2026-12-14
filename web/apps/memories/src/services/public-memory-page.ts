@@ -1,6 +1,7 @@
 import { isHTTPErrorWithStatus } from "ente-base/http";
 import log from "ente-base/log";
 import type { EnteFile } from "ente-media/file";
+import { FileType } from "ente-media/file-type";
 import { alignLaneFilesWithMetadata } from "../utils/lane";
 import {
     extractAccessTokenFromURL,
@@ -14,7 +15,8 @@ import {
     type PublicMemoryShareMetadata,
 } from "./public-memory";
 
-export type PublicMemoryViewerVariant = "share" | "lane";
+export type PublicMemoryViewerVariant =
+    "share" | "lane" | NonNullable<PublicMemoryShareMetadata["format"]>;
 
 interface LoadedPublicMemoryPageData {
     accessToken: string;
@@ -59,13 +61,21 @@ export const loadPublicMemoryPage = async (
             );
         }
 
-        const viewerVariant: PublicMemoryViewerVariant =
-            info.type === "lane" || memoryMetadata?.kind === "lane"
-                ? "lane"
-                : "share";
-
         const publicFiles = await getPublicMemoryFiles(accessToken, shareKey);
-        const isLaneShare = viewerVariant === "lane";
+        const isLaneShare =
+            info.type === "lane" || memoryMetadata?.kind === "lane";
+        const format = memoryMetadata?.format;
+        const isComparison =
+            format === "thenAndNow" &&
+            publicFiles.length === 2 &&
+            publicFiles.every(
+                ({ file }) => file.metadata.fileType !== FileType.video,
+            );
+        const viewerVariant: PublicMemoryViewerVariant = isLaneShare
+            ? "lane"
+            : format === "yearInAFlash" || isComparison
+              ? format
+              : "share";
 
         if (isLaneShare && memoryMetadata?.frames.length) {
             const aligned = alignLaneFilesWithMetadata(

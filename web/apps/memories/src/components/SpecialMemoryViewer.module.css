@@ -1,0 +1,255 @@
+.viewer {
+    display: grid;
+    grid-template-rows: auto minmax(0, 1fr);
+    width: 100%;
+    min-height: 100%;
+    height: 100dvh;
+    overflow: hidden;
+    color: white;
+    background: black;
+    font-family: "Outfit Variable", sans-serif;
+}
+
+.header {
+    width: min(100%, 650px);
+    padding: max(16px, env(safe-area-inset-top)) 16px 12px;
+    margin-inline: auto;
+}
+
+.header h1,
+.header p {
+    margin: 0;
+}
+.header h1 {
+    font-size: clamp(21px, 4vw, 26px);
+    line-height: 1.2;
+    font-weight: 600;
+}
+.header p {
+    font-size: 14px;
+}
+.headingRow,
+.dates {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+}
+
+.progress {
+    display: flex;
+    gap: 8px;
+    margin-bottom: 15px;
+}
+.progress span {
+    flex: 1;
+    height: 4px;
+    border-radius: 4px;
+    background: #666;
+    overflow: hidden;
+}
+.progress i {
+    display: block;
+    height: 100%;
+    background: #fff;
+    transition: width 180ms ease;
+}
+.comparisonProgress {
+    transform-origin: left;
+    animation: comparison-progress 11s linear both;
+}
+@keyframes comparison-progress {
+    from {
+        transform: scaleX(0);
+    }
+    to {
+        transform: scaleX(1);
+    }
+}
+
+.stage {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: clamp(16px, 5dvh, 42px);
+    min-height: 0;
+    padding: 8px 20px max(20px, env(safe-area-inset-bottom));
+    container-type: size;
+}
+
+.comparison,
+.year .frame {
+    flex: none;
+    width: min(100%, 480px, calc((100cqh - 76px) * 0.8));
+    aspect-ratio: 4 / 5;
+    position: relative;
+}
+
+.year .frame {
+    width: min(100%, 480px, calc((100cqh - 140px) * 0.8));
+}
+.frame {
+    position: relative;
+    overflow: hidden;
+    border-radius: 14px;
+    background: #1b1b1b;
+}
+.comparison .frame,
+.layer {
+    position: absolute;
+    inset: 0;
+}
+.year .layer {
+    transition: opacity 240ms ease-in-out;
+}
+.divider {
+    position: absolute;
+    width: 3px;
+    top: 0;
+    bottom: 0;
+    background: #101010;
+    transform: translateX(-50%);
+    pointer-events: none;
+}
+.divider span {
+    position: absolute;
+    bottom: -13px;
+    left: 50%;
+    transform: translateX(-50%);
+    display: grid;
+    place-items: center;
+    width: 44px;
+    height: 27px;
+    background: white;
+    color: #777;
+    border-radius: 18px;
+    font-size: 13px;
+}
+.compareInput,
+.reelInput {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    margin: 0;
+    opacity: 0;
+    cursor: ew-resize;
+    touch-action: none;
+    z-index: 10;
+}
+.compareInput {
+    bottom: auto;
+    height: calc(100% + 14px);
+}
+.comparison:has(:focus-visible),
+.reel:has(:focus-visible) {
+    outline: 2px solid white;
+    outline-offset: 5px;
+    border-radius: 14px;
+}
+.dates {
+    width: min(100%, 480px);
+}
+.dates button,
+.playback {
+    background: none;
+    color: inherit;
+    font: inherit;
+    cursor: pointer;
+}
+.dates button {
+    padding: 7px 13px;
+    border: 1px solid #353535;
+    border-radius: 24px;
+    color: #bcbcbc;
+    font-size: 14px;
+}
+.dates button[aria-pressed="true"] {
+    background: #202020;
+    color: white;
+}
+.playback {
+    border: none;
+    border-radius: 50%;
+    width: 42px;
+    height: 42px;
+    font-size: 19px;
+}
+.playback:hover {
+    background: #232323;
+}
+
+.month {
+    position: absolute;
+    inset: auto 0 0;
+    padding: 28px 8px 16px;
+    background: linear-gradient(transparent, #0009);
+    color: white;
+    text-align: center;
+    font-size: 13px;
+    letter-spacing: 0.15em;
+    text-transform: uppercase;
+    animation: enter-month 240ms ease-out both;
+}
+@keyframes enter-month {
+    from {
+        opacity: 0;
+        transform: translateY(7px);
+    }
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
+}
+.reel {
+    position: relative;
+    width: min(calc(100% + 40px), 620px);
+    height: 100px;
+    flex: none;
+    overflow: clip;
+    perspective: 650px;
+}
+.print {
+    position: absolute;
+    left: 50%;
+    top: 4px;
+    width: 74px;
+    height: 88px;
+    border-radius: 10px;
+    overflow: hidden;
+    background: #1b1b1b;
+    filter: brightness(0.66);
+    transition: transform 180ms ease;
+}
+.print[data-current="true"] {
+    border: 2px solid white;
+    filter: none;
+}
+
+@media (max-height: 500px) {
+    .stage {
+        gap: 18px;
+    }
+    .reel {
+        height: 64px;
+    }
+    .print {
+        height: 56px;
+    }
+    .year .frame {
+        width: min(100%, 480px, calc((100cqh - 89px) * 0.8));
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .progress i,
+    .year .layer,
+    .print {
+        transition: none;
+    }
+    .comparisonProgress,
+    .month {
+        animation: none;
+    }
+}
