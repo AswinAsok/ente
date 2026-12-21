@@ -41,3 +41,14 @@ export const decryptMetadataJSONBytes = async (
     );
     return JSON.parse(new TextDecoder().decode(plaintext));
 };
+
+export type { IssuerIcon } from "./pkg/ente_auth_wasm";
+
+export const loadIssuerIconResolver = async (
+    simple: Uint8Array,
+    custom: Uint8Array,
+) => {
+    const { IssuerIconCatalog } = await wasm();
+    const catalog = new IssuerIconCatalog(simple, custom);
+    return (provider: string) => catalog.resolve(provider);
+};

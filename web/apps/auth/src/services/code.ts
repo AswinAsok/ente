@@ -22,12 +22,16 @@ interface CodeDisplay {
     trashed?: boolean;
     pinned?: boolean;
     note?: string;
+    iconID?: string;
+    iconSrc?: string;
 }
 
 const CodeDisplay = z.object({
     trashed: z.boolean().nullish().transform(nullToUndefined),
     pinned: z.boolean().nullish().transform(nullToUndefined),
     note: z.string().nullish().transform(nullToUndefined),
+    iconID: z.string().nullish().catch(undefined).transform(nullToUndefined),
+    iconSrc: z.string().nullish().catch(undefined).transform(nullToUndefined),
 });
 
 export const codeFromURIString = (id: string, uriString: string): Code => {

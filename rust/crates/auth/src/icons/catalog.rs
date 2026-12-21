@@ -3,7 +3,9 @@ use std::collections::{HashMap, HashSet};
 use serde::Deserialize;
 
 use super::IconHost;
-use crate::{Error, Result};
+#[derive(Debug, thiserror::Error)]
+#[error("invalid Auth icon catalog")]
+pub struct InvalidIconCatalog;
 
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
 pub enum BundledIconSource {
@@ -114,11 +116,14 @@ impl IconCatalog {
         }
     }
 
-    pub fn from_json(simple_icons_json: &[u8], custom_icons_json: &[u8]) -> Result<Self> {
+    pub fn from_json(
+        simple_icons_json: &[u8],
+        custom_icons_json: &[u8],
+    ) -> Result<Self, InvalidIconCatalog> {
         let simple_items: Vec<SimpleIconJson> =
-            serde_json::from_slice(simple_icons_json).map_err(|_| Error::InvalidIconCatalog)?;
+            serde_json::from_slice(simple_icons_json).map_err(|_| InvalidIconCatalog)?;
         let custom_file: CustomIconsFile =
-            serde_json::from_slice(custom_icons_json).map_err(|_| Error::InvalidIconCatalog)?;
+            serde_json::from_slice(custom_icons_json).map_err(|_| InvalidIconCatalog)?;
 
         let total = simple_items.len() + custom_file.icons.len();
         let mut icons = Vec::with_capacity(total);
@@ -191,13 +196,15 @@ impl IconCatalog {
         })
     }
 
+    #[cfg(feature = "icons")]
     pub async fn from_json_async(
         simple_icons_json: Vec<u8>,
         custom_icons_json: Vec<u8>,
-    ) -> Result<Self> {
+    ) -> crate::Result<Self> {
         tokio::task::spawn_blocking(move || Self::from_json(&simple_icons_json, &custom_icons_json))
             .await
-            .map_err(|_| Error::InvalidIconCatalog)?
+            .map_err(|_| crate::Error::InvalidIconCatalog)?
+            .map_err(|_| crate::Error::InvalidIconCatalog)
     }
 
     pub fn len(&self) -> usize {
@@ -239,7 +246,7 @@ impl IconCatalog {
             return ResolvedIcon::Empty;
         }
 
-        let bundled = self.resolve_bundled(&provider_title);
+        let bundled = self.lookup_bundled(&provider_title);
         if prefer_website && let Some(host) = IconHost::parse(provider) {
             return ResolvedIcon::Website {
                 host,
@@ -249,7 +256,11 @@ impl IconCatalog {
         bundled.map_or(ResolvedIcon::Fallback, ResolvedIcon::Bundled)
     }
 
-    fn resolve_bundled(&self, provider_title: &str) -> Option<BundledIcon> {
+    pub fn resolve_bundled(&self, provider: &str) -> Option<BundledIcon> {
+        self.lookup_bundled(&normalize_provider_title(provider))
+    }
+
+    fn lookup_bundled(&self, provider_title: &str) -> Option<BundledIcon> {
         if let Some(&idx) = self.lookup.get(provider_title) {
             return Some(self.icons[idx as usize].clone());
         }
@@ -304,7 +315,7 @@ mod tests {
     fn from_json_deduplicates_stems_prefers_custom_and_rejects_malformed() {
         assert!(matches!(
             IconCatalog::from_json(b"{", br#"{"icons":[]}"#),
-            Err(Error::InvalidIconCatalog)
+            Err(InvalidIconCatalog)
         ));
 
         let catalog = sample_catalog();

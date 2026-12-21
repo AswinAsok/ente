@@ -1,4 +1,5 @@
 import { generateOTPs, type Code } from "@/services/code";
+import { issuerIconProvider } from "@/services/issuer-icons";
 import { prettyFormatCode } from "@/utils/format";
 import { AlertCircleIcon, Tick02Icon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
@@ -20,24 +21,12 @@ import {
     islandControlLight,
     islandSurfaceLight,
 } from "./AuthLayout";
+import { IssuerAvatar } from "./IssuerAvatar";
 
 const pinnedCardShadow =
     "0 7px 2px #00000008, 0 4px 2px #00000017, 0 1px 1px #00000029, 0 0 1px #0000002e";
 const progressColor = "#722ed1";
 const progressWarningColor = "#ffa500";
-
-const avatarColors = [
-    "#f0364c",
-    "#6aa82b",
-    "#d94fb6",
-    "#5048d8",
-    "#8b3ff2",
-    "#2f7ff2",
-    "#16b0c4",
-    "#2ea053",
-    "#f07a2a",
-    "#d9a21b",
-];
 
 interface CodeCardProps {
     code: Code;
@@ -103,6 +92,7 @@ export const CodeCard: React.FC<CodeCardProps> = ({ code, timeOffset }) => {
     }
 
     const isPinned = !!code.codeDisplay?.pinned;
+    const provider = issuerIconProvider(code);
 
     return (
         <ButtonBase
@@ -150,7 +140,11 @@ export const CodeCard: React.FC<CodeCardProps> = ({ code, timeOffset }) => {
                             {code.account?.trim() ?? ""}
                         </Typography>
                     </Stack>
-                    <IssuerAvatar issuer={code.issuer} />
+                    <IssuerAvatar
+                        key={provider}
+                        issuer={code.issuer}
+                        provider={provider}
+                    />
                 </Stack>
                 <Stack
                     direction="row"
@@ -306,39 +300,6 @@ const PinnedBadge: React.FC = () => (
         />
     </>
 );
-
-const IssuerAvatar: React.FC<{ issuer: string }> = ({ issuer }) => {
-    const title = issuer.trim();
-    if (!title) return null;
-
-    let hash = 0;
-    for (let i = 0; i < title.length; i++)
-        hash = (hash * 31 + title.charCodeAt(i)) | 0;
-    const color = avatarColors[Math.abs(hash) % avatarColors.length];
-
-    return (
-        <Box
-            aria-hidden
-            sx={{
-                flexShrink: 0,
-                width: 28,
-                height: 28,
-                borderRadius: "50%",
-                display: "flex",
-                alignItems: "center",
-                justifyContent: "center",
-                backgroundColor: color,
-                color: "#fff",
-                fontSize: 14,
-                fontWeight: 600,
-                lineHeight: 1,
-                textBox: "trim-both cap alphabetic",
-            }}
-        >
-            {title.charAt(0).toUpperCase()}
-        </Box>
-    );
-};
 
 interface CodeValidityBarProps {
     code: Code;

@@ -5,7 +5,9 @@ edition.workspace = true
 [features]
 autofill = ["dep:psl"]
 default = ["vault"]
+icon-catalog = ["dep:url"]
 icons = [
+    "icon-catalog",
     "dep:futures-util",
     "dep:hex",
     "dep:tokio",
