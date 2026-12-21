@@ -1,6 +1,8 @@
+#[cfg(feature = "icons")]
 mod cache;
 mod catalog;
 
+#[cfg(feature = "icons")]
 pub use cache::*;
 pub use catalog::*;
 

@@ -6,7 +6,11 @@ edition.workspace = true
 crate-type = ["cdylib"]
 
 [dependencies]
+ente-auth = { path = "../../../crates/auth", default-features = false, features = ["icon-catalog"] }
 ente-wasm-lib = { workspace = true, features = ["crypto-blob", "session"] }
+serde.workspace = true
+tsify.workspace = true
+wasm-bindgen.workspace = true
 
 [lints]
 workspace = true

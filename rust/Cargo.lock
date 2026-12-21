@@ -2460,7 +2460,11 @@ dependencies = [
 name = "ente-auth-wasm"
 version = "0.0.0"
 dependencies = [
+ "ente-auth",
  "ente-wasm-lib",
+ "serde",
+ "tsify",
+ "wasm-bindgen",
 ]
 
 [[package]]

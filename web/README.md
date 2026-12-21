@@ -29,7 +29,7 @@ npm run dev
 
 That's it. The web app will automatically hot reload when you make changes.
 
-By default, `npm run dev` builds the Photos app. To run the public albums app, use `npm run dev:albums`. To run auth, use `npm run dev:auth`.
+By default, `npm run dev` builds the Photos app. To run the public albums app, use `npm run dev:albums`. For Auth, first run `git submodule update --init mobile/apps/auth/assets/simple-icons` from the repository root, then run `npm run dev:auth` from `web/`.
 
 To see the full list of apps you can run (and other scripts that you can use), use `npm run`.
 
