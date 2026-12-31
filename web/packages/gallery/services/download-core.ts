@@ -374,8 +374,6 @@ class DownloadManagerCore {
         if (!body) throw new Error("Missing final encrypted chunk");
         const reader = body.getReader();
         const failDecryption = (error: unknown): never => {
-            // A failed pull errors the output stream without cancelling the
-            // network response. Release it so later downloads can use the connection.
             void reader.cancel(error).catch(() => undefined);
             log.error(
                 `Failed to decrypt file ${file.id} after reading ${loaded} bytes`,
