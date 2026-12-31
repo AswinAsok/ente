@@ -1,0 +1,1 @@
+- Fixed an issue where failed video downloads could stall subsequent exports. Skipped files are logged and remain pending for retry.
